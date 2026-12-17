@@ -3,6 +3,10 @@
 ## 3.1.0.0 — unreleased
 * The library uses the `time` package instead of `chronos`.
   For example, replace `now` with `getCurrentTime` and `scale 30 second` with `30`.
+  ([#45](https://github.com/haskell-cryptography/one-time-password/pull/45))
+
+* Use crypton instead of cryptonite
+  ([#21](https://github.com/haskell-cryptography/one-time-password/pull/21))
 
 ## 3.0.1.0 — 20-05-2025
 * Support latest versions of `text`, `text-display` and `sel`
