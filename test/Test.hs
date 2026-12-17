@@ -11,16 +11,16 @@ import Test.TOTP qualified as TOTP
 
 main :: IO ()
 main =
-  secureMain $
-    defaultMain $
-      adjustOption moreTests $
-        testGroup
-          "one-time-password tests"
-          [ HOTP.spec
-          , TOTP.spec
-          , Properties.spec
-          , Comparison.spec
-          ]
+  secureMain
+    $ defaultMain
+    $ adjustOption moreTests
+    $ testGroup
+      "one-time-password tests"
+      [ HOTP.spec
+      , TOTP.spec
+      , Properties.spec
+      , Comparison.spec
+      ]
 
 moreTests :: QuickCheckTests -> QuickCheckTests
 moreTests = max 10_000

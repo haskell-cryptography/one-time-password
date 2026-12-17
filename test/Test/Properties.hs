@@ -5,21 +5,19 @@
 
 module Test.Properties where
 
-import Chronos
 import Control.Monad (guard)
 import Data.ByteString.Char8 qualified as SBSC
-import Data.Function ((&))
 import Data.Functor ((<&>))
 import Data.Int (Int64)
 import Data.Maybe (fromJust)
 import Data.Text qualified as Text
 import Data.Text.Display (Display (..), display)
+import Data.Time
 import Data.Word (Word32)
 import Sel.HMAC.SHA256 qualified as HMAC
 import System.IO.Unsafe (unsafeDupablePerformIO)
 import Test.Tasty
 import Test.Tasty.QuickCheck
-import Torsor qualified
 
 import OTP.Commons
 import OTP.HOTP qualified as HOTP
@@ -37,8 +35,8 @@ spec =
 
 digitNumberProperty :: TestTree
 digitNumberProperty = testProperty "Digit parameter determines the length of the output" $
-  property $ \(arbitraryDigits, key, timestamp) ->
-    let period = Torsor.scale 30 second
+  property $ \(arbitraryDigits, key, ArbitraryTime timestamp) ->
+    let period = 30
         ArbitraryDigits digits = arbitraryDigits
         totp =
           TOTP.totpSHA1
@@ -53,10 +51,9 @@ digitNumberProperty = testProperty "Digit parameter determines the length of the
 timePeriodProperty :: TestTree
 timePeriodProperty = testProperty "A code stays stable within a time frame with the same key & digit parameters" $
   property $ \(Key key, ArbitraryDigits digits, SeparationTime separationTime, ArbitraryTime signtime) ->
-    let period = Torsor.scale separationTime second
-        validUntil = Torsor.add period signtime
-        (Timespan nanoseconds) = period
-        checktime = Torsor.add (Timespan (negate $ nanoseconds `div` 2)) validUntil
+    let period = fromIntegral @Int64 @NominalDiffTime separationTime
+        validUntil = addUTCTime period signtime
+        checktime = addUTCTime (negate $ period / 2) validUntil
         totp =
           TOTP.totpSHA1
             key
@@ -102,8 +99,6 @@ newtype ArbitraryDigits = ArbitraryDigits Digits
 instance Arbitrary ArbitraryDigits where
   arbitrary = ArbitraryDigits . fromJust . mkDigits . fromIntegral @Int @Word32 <$> chooseInt (6, 9)
 
-deriving instance Arbitrary Time
-
 newtype Key = Key {getKey :: HMAC.AuthenticationKey}
   deriving newtype (Eq, Ord)
 
@@ -131,54 +126,22 @@ instance Arbitrary SeparationTime where
     guard (t' >= 1)
     pure $ SeparationTime t'
 
-instance Display Time where
-  displayBuilder time =
-    let format = DatetimeFormat (Just '-') (Just ' ') (Just ':')
-     in time
-          & timeToDatetime
-          & encode_YmdHMS (SubsecondPrecisionFixed 0) format
-          & displayBuilder
+instance Display UTCTime where
+  displayBuilder = displayBuilder . formatTime defaultTimeLocale "%F %T"
 
-instance Display Timespan where
-  displayBuilder timespan = displayBuilder (asSeconds timespan) <> "s"
+instance Display NominalDiffTime where
+  displayBuilder = displayBuilder . show
 
-newtype ArbitraryTime = ArbitraryTime Time
-  deriving (Eq, Show, Ord, Display) via Time
+newtype ArbitraryTime = ArbitraryTime UTCTime
+  deriving (Eq, Show, Ord, Display) via UTCTime
 
 instance Arbitrary ArbitraryTime where
   arbitrary = do
-    datetime <- arbitrary @Datetime
-    pure $ ArbitraryTime (datetimeToTime datetime)
-
-instance Arbitrary TimeOfDay where
-  arbitrary =
-    TimeOfDay
-      <$> choose (0, 23)
-      <*> choose (0, 59)
-      -- never use leap seconds for property-based tests
-      <*> ( do
-              subsecPrecision <- chooseInt (0, 9)
-              secs <- chooseInt (0, 59)
-              case subsecPrecision of
-                0 -> pure (fromIntegral @Int @Int64 secs * 1_000_000_000)
-                _ -> do
-                  subsecs <- chooseInt (0, ((10 :: Int) ^ subsecPrecision) - 1)
-                  let subsecs' = subsecs * ((10 :: Int) ^ (9 - subsecPrecision))
-                  if subsecs' < 0 || subsecs' >= 1_000_000_000
-                    then error "Mistake in Arbitrary instance for TimeOfDay"
-                    else
-                      pure
-                        ( (fromIntegral @Int @Int64 secs * 1_000_000_000)
-                            + fromIntegral @Int @Int64 subsecs
-                        )
-          )
-
-instance Arbitrary Date where
-  arbitrary =
-    Date
-      <$> fmap Year (choose (1800, 2100))
-      <*> fmap Month (choose (0, 11))
-      <*> fmap DayOfMonth (choose (1, 28))
-
-instance Arbitrary Datetime where
-  arbitrary = Datetime <$> arbitrary <*> arbitrary
+    -- Every month has a day 28.
+    day <- fromGregorian <$> choose (1800, 2100) <*> choose (1, 12) <*> choose (1, 28)
+    -- Never use leap seconds for property-based tests.
+    seconds <- chooseInteger (0, 86399)
+    subsecondDigits <- chooseInt (0, 9)
+    subseconds <- chooseInteger (0, 10 ^ subsecondDigits - 1)
+    let nanoseconds = seconds * 10 ^ (9 :: Int) + subseconds * 10 ^ (9 - subsecondDigits)
+    pure $ ArbitraryTime $ UTCTime day (picosecondsToDiffTime (nanoseconds * 1000))

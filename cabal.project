@@ -5,8 +5,4 @@ active-repositories: hackage.haskell.org
 
 tests: True
 
-package *
-  ghc-options: -haddock
-  documentation: true
-
 test-show-details: direct

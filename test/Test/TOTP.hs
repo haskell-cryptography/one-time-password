@@ -1,15 +1,14 @@
 module Test.TOTP where
 
-import Chronos
+import Data.Base32.Types qualified as Base32
 import Data.ByteString.Base32 qualified as Base32
-import Data.Maybe (fromJust)
 import Data.Text.Display (display)
+import Data.Time
 import Sel.HMAC.SHA256 qualified as SHA256
 import Sel.HMAC.SHA512 qualified as SHA512
 import Test.Tasty
 import Test.Tasty.HUnit
 import Test.Utils
-import Torsor (scale)
 
 import OTP.Commons (Algorithm (..), mkDigits, totpCounter)
 import OTP.TOTP (totpSHA1, totpSHA1Check, totpSHA256, totpSHA256Check, totpSHA512, totpSHA512Check, totpToURI)
@@ -27,27 +26,26 @@ spec =
 
 testTOTPCounterFromTime :: Assertion
 testTOTPCounterFromTime = do
-  let dtf = DatetimeFormat (Just '-') (Just ' ') (Just ':')
-  let decode txt = datetimeToTime $ fromJust $ Chronos.decode_YmdHMS dtf txt
+  let start = UTCTime (fromGregorian 2010 10 10) 0
   assertEqual
     "Correct counter from date 2010-10-10 00:00:00"
-    (totpCounter (decode "2010-10-10 00:00:00") (scale 30 second))
     42888960
+    (totpCounter start 30)
 
   assertEqual
     "Correct counter from date 2010-10-10 00:00:30"
-    (totpCounter (decode "2010-10-10 00:00:30") (scale 30 second))
     42888961
+    (totpCounter (addUTCTime 30 start) 30)
 
   assertEqual
     "Correct counter from date 2010-10-10 00:01:00"
-    (totpCounter (decode "2010-10-10 00:01:00") (scale 30 second))
     42888962
+    (totpCounter (addUTCTime 60 start) 30)
 
 testSHA1TOTPCodes :: Assertion
 testSHA1TOTPCodes = do
-  timestamp <- now
-  let timeStep = scale 30 second
+  timestamp <- getCurrentTime
+  let timeStep = 30
   digits <- assertJust $ mkDigits 6
   key <- assertRight $ SHA256.authenticationKeyFromHexByteString "e90cbae2d7d187f614806347cfd75002bd0db847451109599da507e8da88bf43"
   let code = totpSHA1 key timestamp timeStep digits
@@ -58,8 +56,8 @@ testSHA1TOTPCodes = do
 
 testSHA256TOTPCodes :: Assertion
 testSHA256TOTPCodes = do
-  timestamp <- now
-  let timeStep = scale 30 second
+  timestamp <- getCurrentTime
+  let timeStep = 30
   digits <- assertJust $ mkDigits 6
 
   key <- assertRight $ SHA256.authenticationKeyFromHexByteString "e90cbae2d7d187f614806347cfd75002bd0db847451109599da507e8da88bf43"
@@ -71,8 +69,8 @@ testSHA256TOTPCodes = do
 
 testSHA512TOTPCodes :: Assertion
 testSHA512TOTPCodes = do
-  timestamp <- now
-  let timeStep = scale 30 second
+  timestamp <- getCurrentTime
+  let timeStep = 30
   digits <- assertJust $ mkDigits 6
   key <- assertRight $ SHA512.authenticationKeyFromHexByteString "e90cbae2d7d187f614806347cfd75002bd0db847451109599da507e8da88bf43"
   let code = totpSHA512 key timestamp timeStep digits
@@ -83,7 +81,7 @@ testSHA512TOTPCodes = do
 
 testTOTPURIGeneration :: Assertion
 testTOTPURIGeneration = do
-  let period = scale 30 second
+  let period = 30
   digits <- assertJust $ mkDigits 6
   key <- assertRight $ SHA256.authenticationKeyFromHexByteString "e90cbae2d7d187f614806347cfd75002bd0db847451109599da507e8da88bf43"
   let issuer = "Localhost Inc"
@@ -91,7 +89,7 @@ testTOTPURIGeneration = do
 
   let uri =
         totpToURI
-          (Base32.encodeBase32 $ SHA256.unsafeAuthenticationKeyToBinary key)
+          (Base32.extractBase32 $ Base32.encodeBase32 $ SHA256.unsafeAuthenticationKeyToBinary key)
           account
           issuer
           digits

@@ -20,9 +20,9 @@ repl: ## Start a REPL
 lint: ## Run the code linter (HLint)
 	@find src test -name "*.hs" | xargs -P $(PROCS) -I {} hlint --refactor-options="-i" --refactor {}
 
-style: ## Run the code formatter (fourmolu, cabal-fmt)
-	@cabal-fmt -i one-time-password.cabal
-	@fourmolu -q --mode inplace test src
+style: ## Run the code formatter (fourmolu, cabal-gild)
+	@cabal-gild one-time-password.cabal
+	@fourmolu -q --mode inplace test src app
 
 help: ## Display this help message
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.* ?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
