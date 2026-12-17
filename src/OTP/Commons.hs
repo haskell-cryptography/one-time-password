@@ -13,21 +13,17 @@ module OTP.Commons
   , totpCounterRange
   ) where
 
-import Chronos (Time (..), Timespan (..), asSeconds, sinceEpoch)
 import Data.Int (Int64)
 import Data.Text.Builder.Linear (Builder)
 import Data.Text.Display
+import Data.Time
+import Data.Time.Clock.POSIX
 import Data.Word
 import Text.Printf (printf)
 
 -- $setup
--- >>> import Chronos qualified
--- >>> import Chronos (DatetimeFormat(..))
--- >>> import Torsor qualified
--- >>> import Data.Maybe (fromJust)
--- >>> :set -XOverloadedStrings
--- >>> let format = DatetimeFormat (Just '-') (Just ' ') (Just ':')
--- >>> let decode txt = Chronos.datetimeToTime $ fromJust $ Chronos.decode_YmdHMS format txt
+-- >>> import Data.Time
+-- >>> let start = UTCTime (fromGregorian 2010 10 10) 0
 
 -- |
 --
@@ -104,32 +100,29 @@ mkDigits userDigits
 
 -- | Calculate HOTP counter using time. Starting time (T0
 -- according to RFC6238) is 0 (begining of UNIX epoch)
--- >>> let timestamp = decode "2010-10-10 00:00:30"
--- >>> let timespan = Torsor.scale 30 Chronos.second
--- >>> totpCounter timestamp timespan
+--
+-- >>> totpCounter (addUTCTime 30 start) 30
 -- 42888961
 --
--- >>> let timestamp2 = decode "2010-10-10 00:00:45"
--- >>> totpCounter timestamp2 timespan
+-- >>> totpCounter (addUTCTime 45 start) 30
 -- 42888961
 --
--- >>> let timestamp3 = decode "2010-10-10 00:01:00"
--- >>> totpCounter timestamp3 timespan
+-- >>> totpCounter (addUTCTime 60 start) 30
 -- 42888962
 --
 -- @since 3.0.0.0
 totpCounter
-  :: Time
+  :: UTCTime
   -- ^ Time of totp
-  -> Timespan
+  -> NominalDiffTime
   -- ^ Time range in seconds
   -> Word64
   -- ^ Resulting counter
 totpCounter time period =
-  ts2word (asSeconds (sinceEpoch time)) `quot` ts2word (asSeconds period)
+  wholeSeconds (utcTimeToPOSIXSeconds time) `quot` wholeSeconds period
   where
-    ts2word :: Int64 -> Word64
-    ts2word = fromIntegral
+    wholeSeconds :: NominalDiffTime -> Word64
+    wholeSeconds = fromIntegral @Int64 @Word64 . floor
 
 -- | Make a sequence of acceptable counters, protected from
 -- arithmetic overflow. Maximum range is limited to 1000 due to huge
@@ -179,16 +172,14 @@ counterRange (tolow', tohigh') ideal =
 
 -- | Make a sequence of acceptable periods.
 --
--- >>> let time = decode "2010-10-10 00:00:30"
--- >>> let timespan = Torsor.scale 30 Chronos.second
--- >>> totpCounterRange (1, 1) time timespan
+-- >>> totpCounterRange (1, 1) (addUTCTime 30 start) 30
 -- [42888960,42888961,42888962]
 --
 -- @since 3.0.0.0
 totpCounterRange
   :: (Word64, Word64)
-  -> Time
-  -> Timespan
+  -> UTCTime
+  -> NominalDiffTime
   -> [Word64]
 totpCounterRange range time period =
   counterRange range $ totpCounter time period

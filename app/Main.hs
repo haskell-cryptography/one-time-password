@@ -1,22 +1,24 @@
 module Main (main) where
 
-import Chronos (Time (..), Timespan (..), datetimeToTime, decode_YmdHMS, now, second, w3c)
 import Data.ByteString (StrictByteString)
-import qualified Data.ByteString.Char8 as BSC8
+import Data.ByteString.Char8 qualified as BSC8
+import Data.Int (Int64)
 import Data.Maybe (fromJust)
 import Data.Text (Text)
+import Data.Text qualified as Text
 import Data.Text.Display
-import qualified Data.Text.Encoding as TE
-import qualified Data.Text.IO as TIO
+import Data.Text.Encoding qualified as TE
+import Data.Text.IO qualified as TIO
+import Data.Time
+import Data.Time.Format.ISO8601
 import Data.Version (showVersion)
 import Data.Word
 import Options.Applicative
 import Paths_one_time_password (version)
 import Sel (secureMain)
-import qualified Sel.HMAC.SHA256 as SHA256
-import qualified Sel.HMAC.SHA512 as SHA512
+import Sel.HMAC.SHA256 qualified as SHA256
+import Sel.HMAC.SHA512 qualified as SHA512
 import System.Exit (exitFailure)
-import Torsor (scale)
 
 import OTP.Commons
 import OTP.HOTP
@@ -25,7 +27,7 @@ import OTP.TOTP
 main :: IO ()
 main =
   secureMain $ do
-    now' <- now
+    now' <- getCurrentTime
     let parserInfo = info (cmdP now' <**> helper <**> simpleVersioner (showVersion version)) (progDesc "One time passwords (OTP) utilities" <> briefDesc)
     customExecParser (prefs showHelpOnEmpty) parserInfo >>= runCmd
 
@@ -49,7 +51,7 @@ data Command
     -- ^ Time of TOTP
     -- ^ Time range in seconds
     -- ^ Number of digits in a password
-    TotpMk Algorithm RawSharedSecret Time Timespan Digits
+    TotpMk Algorithm RawSharedSecret UTCTime NominalDiffTime Digits
   | -- | Check presented password against time periods.
     -- ^ Shared secret
     -- ^ Valid counter range, before and after ideal
@@ -57,7 +59,7 @@ data Command
     -- ^ Time range in seconds
     -- ^ Numer of digits in a password
     -- ^ Password given by user
-    TotpCheck Algorithm RawSharedSecret (Word64, Word64) Time Timespan Digits Text
+    TotpCheck Algorithm RawSharedSecret (Word64, Word64) UTCTime NominalDiffTime Digits Text
   | -- | Create a URI suitable for authenticators.
     -- ^ Shared secret key. Must be encoded in base32.
     -- ^ Name of the account (usually an email address)
@@ -65,11 +67,11 @@ data Command
     -- ^ Amount of digits expected from the end-user
     -- ^ Amount of time before the generated code expires
     -- ^ Algorithm required
-    TotpMkUri Text Text Text Digits Timespan Algorithm
+    TotpMkUri Text Text Text Digits NominalDiffTime Algorithm
   | -- | Create an new random key to be used with the SHA-1 functions
     KeyGen Algorithm
 
-cmdP :: Time -> Parser Command
+cmdP :: UTCTime -> Parser Command
 cmdP now' =
   hsubparser
     ( command "hotp" (info hotpCmdP (progDesc "HOTP commands"))
@@ -186,17 +188,17 @@ cmdP now' =
           <> value (fromJust $ mkDigits 6)
           <> showDefault
 
-    timespanP :: Parser Timespan
+    timespanP :: Parser NominalDiffTime
     timespanP =
-      option (fmap (flip scale second) auto) $
+      option (fromIntegral @Int64 @NominalDiffTime <$> auto) $
         long "timespan"
           <> short 'n'
           <> metavar "TIMESPAN"
           <> help "Time range in seconds"
-          <> value (scale 30 second)
+          <> value 30
           <> showDefault
 
-    timeP :: Parser Time
+    timeP :: Parser UTCTime
     timeP =
       option (auto >>= mkReaderFromMaybe "Invalid time" . mkTime) $
         long "time"
@@ -206,11 +208,11 @@ cmdP now' =
           <> value now'
           <> showDefault
 
-    mkTime :: Text -> Maybe Time
+    mkTime :: Text -> Maybe UTCTime
     mkTime =
       \case
         "now" -> Just now'
-        x -> datetimeToTime <$> decode_YmdHMS w3c x
+        x -> localTimeToUTC utc <$> iso8601ParseM (Text.unpack x)
 
     counterP :: Parser Word64
     counterP =

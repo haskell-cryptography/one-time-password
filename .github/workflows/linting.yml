@@ -13,10 +13,11 @@ jobs:
 
     - uses: haskell-actions/run-fourmolu@v13
       with:
-        version: "0.17.0.0"
+        version: "0.21.0.0"
         pattern: |
           src/**/*.hs
           test/**/*.hs
+          app/**/*.hs
 
   hlint:
     runs-on: ubuntu-latest

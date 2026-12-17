@@ -27,10 +27,11 @@ module OTP.TOTP
   , totpToURI
   ) where
 
-import Chronos (Time (..), Timespan (..), asSeconds)
+import Data.Int (Int64)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Display (display)
+import Data.Time
 import Data.Word (Word64)
 import Network.URI (escapeURIString, isUnescapedInURI)
 import Sel.HMAC.SHA256 qualified as SHA256
@@ -54,17 +55,17 @@ import OTP.HOTP
 
 -- $usage
 --
--- > import Chronos (Timespan, now, second)
+-- > import Data.Base32.Types qualified as Base32
 -- > import Data.ByteString.Base32 qualified as Base32
 -- > import Data.Maybe (fromJust)
 -- > import Data.Text (Text)
+-- > import Data.Time
 -- > import OTP.Commons
 -- > import OTP.TOTP
 -- > import Sel.HMAC.SHA256 qualified as HMAC
--- > import Torsor (scale)
 -- >
--- > period :: Timespan
--- > period = scale 30 second
+-- > period :: NominalDiffTime
+-- > period = 30
 -- >
 -- > sixDigits :: Digits
 -- > sixDigits = fromJust $ mkDigits 6
@@ -75,7 +76,7 @@ import OTP.HOTP
 -- >    issuer = "your-domain"
 -- >   in
 -- >    totpToURI
--- >      (Base32.encodeBase32Unpadded $ HMAC.unsafeAuthenticationKeyToBinary key)
+-- >      (Base32.extractBase32 $ Base32.encodeBase32Unpadded $ HMAC.unsafeAuthenticationKeyToBinary key)
 -- >      email
 -- >      issuer
 -- >      sixDigits
@@ -84,7 +85,7 @@ import OTP.HOTP
 -- >
 -- > validateTOTP :: HMAC.AuthenticationKey -> Text -> IO Bool
 -- > validateTOTP key code = do
--- >  timestamp <- now
+-- >  timestamp <- getCurrentTime
 -- >  pure $
 -- >    totpSHA1Check
 -- >      key
@@ -100,9 +101,9 @@ import OTP.HOTP
 totpSHA1
   :: SHA256.AuthenticationKey
   -- ^ Shared secret
-  -> Time
+  -> UTCTime
   -- ^ Time of TOTP
-  -> Timespan
+  -> NominalDiffTime
   -- ^ Time range in seconds
   -> Digits
   -- ^ Number of digits in a password
@@ -116,9 +117,9 @@ totpSHA1 secret time period = hotpSHA1 secret (totpCounter time period)
 totpSHA256
   :: SHA256.AuthenticationKey
   -- ^ Shared secret
-  -> Time
+  -> UTCTime
   -- ^ Time of TOTP
-  -> Timespan
+  -> NominalDiffTime
   -- ^ Time range in seconds
   -> Digits
   -- ^ Number of digits in a password
@@ -132,9 +133,9 @@ totpSHA256 secret time period = hotpSHA256 secret (totpCounter time period)
 totpSHA512
   :: SHA512.AuthenticationKey
   -- ^ Shared secret
-  -> Time
+  -> UTCTime
   -- ^ Time of TOTP
-  -> Timespan
+  -> NominalDiffTime
   -- ^ Time range in seconds
   -> Digits
   -- ^ Number of digits in a password
@@ -150,9 +151,9 @@ totpSHA1Check
   -- ^ Shared secret
   -> (Word64, Word64)
   -- ^ Valid counter range, before and after ideal
-  -> Time
+  -> UTCTime
   -- ^ Time of TOTP
-  -> Timespan
+  -> NominalDiffTime
   -- ^ Time range in seconds
   -> Digits
   -- ^ Numer of digits in a password
@@ -173,9 +174,9 @@ totpSHA256Check
   -- ^ Shared secret
   -> (Word64, Word64)
   -- ^ Valid counter range, before and after ideal
-  -> Time
+  -> UTCTime
   -- ^ Time of TOTP
-  -> Timespan
+  -> NominalDiffTime
   -- ^ Time range in seconds
   -> Digits
   -- ^ Numer of digits in a password
@@ -196,9 +197,9 @@ totpSHA512Check
   -- ^ Shared secret
   -> (Word64, Word64)
   -- ^ Valid counter range, before and after ideal
-  -> Time
+  -> UTCTime
   -- ^ Time of TOTP
-  -> Timespan
+  -> NominalDiffTime
   -- ^ Time range in seconds
   -> Digits
   -- ^ Numer of digits in a password
@@ -225,26 +226,26 @@ totpToURI
   -- ^ Issuer
   -> Digits
   -- ^ Amount of digits expected from the end-user
-  -> Timespan
+  -> NominalDiffTime
   -- ^ Amount of time before the generated code expires
   -> Algorithm
   -- ^ Algorithm required
   -> Text
 totpToURI secret account issuer digits period algorithm =
-  Text.pack $
-    escapeURIString isUnescapedInURI $
-      Text.unpack $
-        "otpauth://totp/"
-          <> issuer
-          <> ":"
-          <> account
-          <> "?secret="
-          <> secret
-          <> "&issuer="
-          <> issuer
-          <> "&digits="
-          <> display digits
-          <> "&algorithm="
-          <> display algorithm
-          <> "&period="
-          <> display (asSeconds period)
+  Text.pack
+    $ escapeURIString isUnescapedInURI
+    $ Text.unpack
+    $ "otpauth://totp/"
+      <> issuer
+      <> ":"
+      <> account
+      <> "?secret="
+      <> secret
+      <> "&issuer="
+      <> issuer
+      <> "&digits="
+      <> display digits
+      <> "&algorithm="
+      <> display algorithm
+      <> "&period="
+      <> display (floor @NominalDiffTime @Int64 period)
